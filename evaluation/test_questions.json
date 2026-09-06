@@ -1,0 +1,26 @@
+[
+  {
+    "id": "eng-db",
+    "question": "What database does PulseCart use?",
+    "expected_sources": ["architecture.txt"],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "eng-incident",
+    "question": "What caused the production incident?",
+    "expected_sources": ["incident-report.txt"],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "eng-cache",
+    "question": "How is Redis used in PulseCart?",
+    "expected_sources": ["architecture.txt"],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "eng-setup",
+    "question": "How do I set up the project locally?",
+    "expected_sources": ["developer-guide.txt"],
+    "doc_type": "engineering"
+  }
+]

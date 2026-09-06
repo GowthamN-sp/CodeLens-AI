@@ -1,0 +1,77 @@
+INCIDENT REPORT
+Project: PulseCart E-Commerce Platform
+Incident ID: INC-2024-0417
+Status: Fictional demo document for portfolio purposes
+
+1. SUMMARY
+
+On the affected date, PulseCart experienced a production outage during
+which customers were unable to complete checkout. The outage lasted
+approximately 47 minutes and affected all regions.
+
+2. IMPACT
+
+Approximately 6,200 checkout attempts failed during the incident window.
+Customers saw a generic "Something went wrong" error when submitting
+payment. No customer data was lost, and no payment was double-charged.
+Product browsing and account login were not affected.
+
+3. TIMELINE
+
+14:02 - Automated alerts fire for elevated 500 error rates on the
+/api/v1/orders endpoint.
+14:05 - On-call engineer acknowledges the alert and begins investigation.
+14:11 - Investigation identifies that the payments service is timing out
+when calling the third-party payment processor.
+14:18 - Engineer confirms the payment processor is returning slow
+responses, and the backend's connection pool to the payments service has
+been exhausted as a result.
+14:26 - A temporary mitigation is deployed, increasing the payments
+service timeout and connection pool size.
+14:41 - Error rates begin to recover as the payment processor's own
+incident resolves on their end.
+14:49 - Error rates return to baseline. Incident declared resolved.
+
+4. ROOT CAUSE
+
+The root cause was a degraded response time from the third-party payment
+processor, combined with an undersized connection pool in the backend's
+payment service client. When the processor slowed down, requests held
+connections open longer than expected, exhausting the pool and causing
+new checkout requests to fail with timeouts rather than queuing or
+failing gracefully.
+
+5. CONTRIBUTING FACTORS
+
+The connection pool size for the payment service client had not been
+revisited since initial launch, when checkout traffic was significantly
+lower. There was no circuit breaker in place to fail fast and return a
+clear error when the payment processor became slow, which meant the
+degradation cascaded into a full outage rather than a partial one.
+
+6. RESOLUTION
+
+The immediate fix was increasing the connection pool size and timeout
+values for the payment service client, deployed as a hotfix during the
+incident. This resolved the immediate symptom once the upstream
+processor recovered.
+
+7. PREVENTIVE ACTIONS
+
+The following preventive actions were assigned as follow-up work:
+Add a circuit breaker around calls to the payment processor so that
+sustained slow responses fail fast instead of exhausting shared
+resources. Add dashboards specifically tracking payment processor
+latency as a leading indicator, separate from general API error rates.
+Re-evaluate connection pool sizing on a quarterly basis as traffic
+grows. Add a queued retry mechanism for checkout requests that fail due
+to transient payment processor issues, so customers are not required to
+resubmit manually.
+
+8. LESSONS LEARNED
+
+This incident highlighted that a slowdown in a single downstream
+dependency can cascade into a full outage when shared resources such as
+connection pools are not isolated per dependency. Future architecture
+reviews should specifically evaluate failure isolation for third-party
+integrations.

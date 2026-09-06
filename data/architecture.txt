@@ -1,0 +1,85 @@
+SYSTEM ARCHITECTURE OVERVIEW
+Project: PulseCart E-Commerce Platform
+Status: Fictional demo document for portfolio purposes
+
+1. HIGH-LEVEL OVERVIEW
+
+PulseCart is a mid-sized e-commerce platform that lets customers browse
+products, manage a shopping cart, and complete purchases. The system is
+composed of a web frontend, a backend API, a relational database, a caching
+layer, and two supporting background services.
+
+2. FRONTEND
+
+The frontend is a single-page application built with React and TypeScript.
+It communicates with the backend exclusively through the REST API described
+below. Client-side state (cart contents, logged-in user) is managed with
+React Context and persisted to local storage for a smoother user experience
+across page reloads. The frontend is served as static files and does not
+perform any direct database access.
+
+3. BACKEND API
+
+The backend is built with FastAPI (Python 3.11). It exposes a versioned
+REST API under the path /api/v1/. FastAPI was chosen for its automatic
+OpenAPI documentation, async support, and strong typing via Pydantic
+models. The backend is organized into modules: users, products, orders,
+payments, and notifications. Each module has its own router, service layer,
+and repository layer, keeping database access separate from business logic.
+
+4. DATABASE
+
+PulseCart uses MySQL 8 as its primary relational database. Core tables
+include users, products, orders, order_items, and payments. Database
+migrations are managed with Alembic. Read-heavy product listing queries
+are optimized with composite indexes on category_id and price. The
+database runs as a managed instance and is not part of the application
+codebase.
+
+5. CACHING LAYER
+
+Redis is used as a caching layer in front of MySQL for frequently accessed,
+rarely changing data such as product catalog listings and category trees.
+Cache entries expire after 10 minutes or are explicitly invalidated when a
+product is updated. Redis is also used to store short-lived session tokens
+for guest checkout flows.
+
+6. AUTHENTICATION
+
+User authentication uses JSON Web Tokens (JWT). When a user logs in, the
+backend issues a short-lived access token (15 minutes) and a longer-lived
+refresh token (7 days). Access tokens are validated on every request using
+a FastAPI dependency that decodes and verifies the JWT signature. Refresh
+tokens are stored in an HTTP-only cookie to reduce exposure to
+cross-site scripting attacks.
+
+7. PAYMENT SERVICE
+
+The payment service is a separate internal module responsible for
+communicating with a third-party payment processor. It handles charge
+creation, refunds, and webhook verification for asynchronous payment
+status updates. Payment records are stored in the payments table, and
+sensitive card data is never stored directly in the PulseCart database;
+only a processor-issued token is retained.
+
+8. NOTIFICATION SERVICE
+
+The notification service sends transactional emails such as order
+confirmations, shipping updates, and password reset links. It listens for
+internal events (for example, "order_created" or "payment_succeeded")
+published by the backend and renders email templates before dispatching
+them through an email delivery provider.
+
+9. DEPLOYMENT TOPOLOGY
+
+In production, the frontend is deployed as static assets behind a CDN, and
+the backend runs as a set of containerized instances behind a load
+balancer. MySQL and Redis run as managed services outside the application
+containers. All inter-service communication happens over HTTPS.
+
+10. KNOWN LIMITATIONS
+
+The current architecture does not support multi-region deployment. Search
+functionality relies on basic SQL LIKE queries rather than a dedicated
+search index, which can be slow for large catalogs. These are tracked as
+future improvements.

@@ -1,0 +1,7 @@
+chromadb>=0.5.23
+fastapi>=0.115.6
+ollama>=0.4.7
+pypdf>=5.1.0
+python-multipart>=0.0.20
+sentence-transformers>=3.3.1
+uvicorn[standard]>=0.34.0

@@ -1,0 +1,81 @@
+DEVELOPER GUIDE
+Project: PulseCart E-Commerce Platform
+Status: Fictional demo document for portfolio purposes
+
+1. PREREQUISITES
+
+Before starting local development, install the following on your machine:
+Python 3.11 or newer, Node.js 18 or newer, MySQL 8 (or use the shared dev
+instance), and Redis 7. Git is required for version control.
+
+2. CLONING THE REPOSITORY
+
+Clone the repository with:
+git clone https://internal-git.example.com/pulsecart/pulsecart.git
+Then move into the project folder before continuing with setup.
+
+3. ENVIRONMENT VARIABLES
+
+The backend reads configuration from a .env file in the backend/ folder.
+Required variables include:
+DATABASE_URL - connection string for MySQL
+REDIS_URL - connection string for Redis
+JWT_SECRET_KEY - secret used to sign authentication tokens
+PAYMENT_PROVIDER_API_KEY - API key for the payment processor
+EMAIL_PROVIDER_API_KEY - API key for the transactional email provider
+Never commit the .env file to version control. A .env.example file with
+placeholder values is provided as a template.
+
+4. RUNNING THE BACKEND
+
+From the backend/ directory, create a virtual environment, activate it,
+and install dependencies with pip install -r requirements.txt. Apply
+database migrations with alembic upgrade head. Start the development
+server with uvicorn app.main:app --reload. The API will be available at
+http://localhost:8000, and interactive API docs are available at
+http://localhost:8000/docs.
+
+5. RUNNING THE FRONTEND
+
+From the frontend/ directory, install dependencies with npm install and
+start the development server with npm run dev. The frontend will be
+available at http://localhost:5173 and is configured to proxy API
+requests to the backend during local development.
+
+6. RUNNING TESTS
+
+Backend tests use pytest and can be run with pytest backend/tests from
+the repository root. Frontend tests use Vitest and can be run with
+npm run test from the frontend/ directory. All tests must pass before a
+pull request can be merged, as enforced by continuous integration.
+
+7. CODE STYLE
+
+Backend code is formatted with black and linted with ruff. Frontend code
+is formatted with prettier and linted with eslint. Both are run
+automatically via pre-commit hooks configured in .pre-commit-config.yaml.
+
+8. DATABASE MIGRATIONS
+
+When changing a SQLAlchemy model, generate a new migration with
+alembic revision --autogenerate -m "describe the change". Review the
+generated migration file before applying it, since autogeneration does
+not always detect every schema change correctly.
+
+9. DEPLOYMENT PROCESS
+
+Deployments are triggered by merging into the main branch. The CI
+pipeline runs the full test suite, builds a container image for the
+backend, and publishes static frontend assets. A deployment is promoted
+to production only after passing automated smoke tests in the staging
+environment. Rollbacks are performed by redeploying the previous
+container image tag.
+
+10. TROUBLESHOOTING COMMON ISSUES
+
+If the backend fails to start with a database connection error, confirm
+that MySQL is running and that DATABASE_URL matches your local
+configuration. If Redis-related errors appear, confirm Redis is running
+on the expected port. If the frontend cannot reach the API, confirm the
+backend is running on port 8000 and that no firewall is blocking local
+traffic.
