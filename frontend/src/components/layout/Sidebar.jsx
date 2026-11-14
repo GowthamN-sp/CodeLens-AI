@@ -1,4 +1,4 @@
-import { Bot, Database, FileSearch, Gauge, MessageSquare, Plus, ShieldCheck } from "lucide-react";
+import { Bot, Database, Gauge, MessageSquare, Plus, ShieldCheck } from "lucide-react";
 
 const navItems = [
   { id: "chat", label: "Knowledge Chat", icon: MessageSquare },
@@ -6,7 +6,7 @@ const navItems = [
   { id: "evaluation", label: "RAG Evaluation", icon: Gauge },
 ];
 
-export default function Sidebar({ page, onNavigate, documentCount }) {
+export default function Sidebar({ page, onNavigate, onNewChat, documentCount }) {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand">
@@ -19,6 +19,10 @@ export default function Sidebar({ page, onNavigate, documentCount }) {
 
       <div className="sidebar-section-label">Workspace</div>
       <nav className="nav-list">
+        <button type="button" className="nav-item new-chat-button" onClick={onNewChat}>
+          <Plus size={17} />
+          <span>New chat</span>
+        </button>
         {navItems.map(({ id, label, icon: Icon }) => (
           <button key={id} className={`nav-item ${page === id ? "active" : ""}`} onClick={() => onNavigate(id)}>
             <Icon size={17} />

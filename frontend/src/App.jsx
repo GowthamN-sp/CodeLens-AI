@@ -26,6 +26,7 @@ export default function App() {
   const [evaluation, setEvaluation] = useState(null);
   const [evaluationLoading, setEvaluationLoading] = useState(false);
   const abortRef = useRef(null);
+  const chatSessionRef = useRef(0);
 
   const refresh = useCallback(async () => {
     try {
@@ -44,6 +45,7 @@ export default function App() {
     const text = typeof eventOrQuestion === "string" ? eventOrQuestion : question;
     const trimmed = text.trim();
     if (!trimmed || loading) return;
+    const chatSession = chatSessionRef.current;
     setQuestion("");
     setError(""); setNotice(""); setSources([]); setLoading(true);
     const userId = crypto.randomUUID();
@@ -59,6 +61,7 @@ export default function App() {
         docType: filter,
         signal: controller.signal,
         onEvent: (event) => {
+          if (chatSessionRef.current !== chatSession) return;
           if (event.type === "sources") {
             setSources(event.sources || []);
             setMessages((current) => current.map((m) => m.id === assistantId ? { ...m, sources: event.sources || [] } : m));
@@ -73,21 +76,39 @@ export default function App() {
         },
       });
     } catch (err) {
-      if (err.name !== "AbortError") {
+      if (chatSessionRef.current === chatSession && err.name !== "AbortError") {
         setError(err.message || "The request failed.");
         setMessages((current) => current.filter((m) => m.id !== assistantId));
       }
     } finally {
-      abortRef.current = null;
-      setLoading(false);
-      refresh();
+      if (chatSessionRef.current === chatSession) {
+        abortRef.current = null;
+        setLoading(false);
+        refresh();
+      }
     }
   };
 
   const stopGeneration = () => {
+    chatSessionRef.current += 1;
     abortRef.current?.abort();
+    abortRef.current = null;
     setMessages((current) => current.map((m) => m.streaming ? { ...m, streaming: false } : m));
     setLoading(false);
+  };
+
+  const startNewChat = () => {
+    chatSessionRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setPage("chat");
+    setMobileNav(false);
+    setQuestion("");
+    setMessages([]);
+    setSources([]);
+    setLoading(false);
+    setError("");
+    setNotice("");
   };
 
   const handleUpload = async (file) => {
@@ -134,7 +155,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <Sidebar page={page} onNavigate={(next) => { setPage(next); setMobileNav(false); }} documentCount={documents.length} />
+      <Sidebar page={page} onNavigate={(next) => { setPage(next); setMobileNav(false); }} onNewChat={startNewChat} documentCount={documents.length} />
       <div className={`main-area ${mobileNav ? "nav-open" : ""}`}>
         <Topbar title={pageMeta[page][0]} subtitle={pageMeta[page][1]} model={status.ollama_model} onMenu={() => setMobileNav((value) => !value)} />
         <div className="toast-area">
