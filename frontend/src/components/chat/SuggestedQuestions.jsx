@@ -3,14 +3,14 @@ import { ArrowUpRight, Lightbulb } from "lucide-react";
 export default function SuggestedQuestions({ onAsk, mode }) {
   const questions = mode === "resume"
     ? [
-        "What projects are mentioned in my resume?",
-        "What are my strongest technical skills?",
-        "Explain my Food Booking project.",
+        "What projects are described in the engineering samples?",
+        "Which service owns event normalization?",
+        "What were the incident's corrective actions?",
       ]
     : [
-        "What database does PulseCart use?",
-        "What caused the production incident?",
-        "How is Redis used in the system?",
+        "How does the Northstar event platform process events?",
+        "What authentication and rate limits does the REST API use?",
+        "What caused the dashboard delay and how was it resolved?",
       ];
 
   return (

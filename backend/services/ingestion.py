@@ -2,16 +2,27 @@ import hashlib
 from pathlib import Path
 
 from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
-from backend.config import CHUNK_OVERLAP_WORDS, CHUNK_SIZE_WORDS, DATA_DIR, SUPPORTED_EXTENSIONS
+from backend.config import (
+    CHUNK_OVERLAP_WORDS,
+    CHUNK_SIZE_WORDS,
+    DATA_DIR,
+    OWNER_ID,
+    SUPPORTED_EXTENSIONS,
+    VECTOR_STORE,
+)
 from backend.services.embeddings import embed_texts
 from backend.services.vector_store import get_collection
 
 
 def extract_text(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
-        reader = PdfReader(str(path))
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        try:
+            reader = PdfReader(str(path))
+            return "\n".join(page.extract_text() or "" for page in reader.pages)
+        except (PdfReadError, ValueError) as exc:
+            raise ValueError("The uploaded PDF is corrupted or unreadable.") from exc
     return path.read_text(encoding="utf-8", errors="ignore")
 
 
@@ -44,29 +55,53 @@ def count_chunks_for_source(source: str) -> int:
 
 def index_document(path: Path, doc_type: str) -> dict:
     text = extract_text(path)
+    return index_document_text(path.name, text, doc_type, path.stat().st_size)
+
+
+def index_document_text(source: str, text: str, doc_type: str, size_bytes: int = 0) -> dict:
     if not text.strip():
         raise ValueError("No readable text was found in the document.")
 
     collection = get_collection()
-    source = path.name
     document_hash = content_hash(text)
-    prefix = f"{source}::"
+    prefix = f"{OWNER_ID}::{source}::" if VECTOR_STORE == "pgvector" else f"{source}::"
 
     existing = collection.get(where={"source": source}, include=["metadatas"])
     old_ids = existing.get("ids", [])
-    if old_ids:
-        collection.delete(ids=old_ids)
-
+    existing_metadata = existing.get("metadatas", []) or []
+    if any(meta and meta.get("document_hash") == document_hash for meta in existing_metadata):
+        return {
+            "source": source,
+            "new_chunks": 0,
+            "total_chunks": count_chunks_for_source(source),
+            "duplicate": True,
+        }
     chunks = chunk_text(text)
     embeddings = embed_texts(chunks)
     ids = [f"{prefix}{document_hash}::{i}" for i in range(len(chunks))]
     metadatas = [
-        {"source": source, "chunk_index": i, "doc_type": doc_type}
+        {
+            "source": source,
+            "chunk_index": i,
+            "doc_type": doc_type,
+            "owner_id": OWNER_ID,
+            "document_hash": document_hash,
+            "size_bytes": size_bytes,
+        }
         for i in range(len(chunks))
     ]
 
     if chunks:
-        collection.add(ids=ids, documents=chunks, metadatas=metadatas, embeddings=embeddings)
+        if VECTOR_STORE == "pgvector":
+            collection.replace_document(
+                ids=ids, documents=chunks, metadatas=metadatas, embeddings=embeddings,
+                source=source, doc_type=doc_type, document_hash=document_hash,
+                extracted_text=text, size_bytes=size_bytes,
+            )
+        else:
+            if old_ids:
+                collection.delete(ids=old_ids)
+            collection.add(ids=ids, documents=chunks, metadatas=metadatas, embeddings=embeddings)
 
     return {
         "source": source,
@@ -80,7 +115,10 @@ def delete_document(source: str) -> bool:
     existing = collection.get(where={"source": source}, include=["metadatas"])
     ids = existing.get("ids", [])
     if ids:
-        collection.delete(ids=ids)
+        if VECTOR_STORE == "pgvector":
+            collection.delete(ids=ids, where={"source": source})
+        else:
+            collection.delete(ids=ids)
     path = DATA_DIR / Path(source).name
     path.unlink(missing_ok=True)
     return bool(ids)

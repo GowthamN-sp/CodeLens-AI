@@ -1,0 +1,42 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics REST API Reference
+Document type: API documentation
+Revision: 1.0
+
+Northstar Analytics is fictional. All hosts, routes, limits, and examples below are invented for this demonstration and are not real service credentials.
+
+Base URL
+`https://api.northstar.example/v1`
+
+Authentication
+Send a workspace-scoped bearer token in the `Authorization` header:
+`Authorization: Bearer <workspace-token>`
+Tokens are managed by a workspace administrator. The API never accepts tokens in query parameters. Requests without a token receive HTTP 401; a token without the requested scope receives HTTP 403.
+
+POST /events
+Accepts one event for asynchronous processing.
+
+Request:
+```json
+{
+  "event_name": "checkout.completed",
+  "occurred_at": "2026-04-17T14:30:00Z",
+  "properties": {
+    "order_reference": "demo-order-1042",
+    "region": "west"
+  }
+}
+```
+
+Required fields are `event_name` (1-120 characters) and `occurred_at` (RFC 3339 timestamp). `properties` is an optional JSON object with a maximum serialized size of 256 KB. Do not include payment card data, passwords, or other secrets.
+
+Success response: HTTP 202 with `event_id` and `accepted_at`. The response confirms durable queue acceptance, not completion of warehouse processing.
+
+GET /events/{event_id}
+Returns delivery status for an event in the authenticated workspace. Possible statuses are `queued`, `processing`, `delivered`, `retrying`, and `dead_letter`. Unknown or cross-workspace identifiers return HTTP 404.
+
+GET /usage
+Returns the current workspace's request counts and configured limit window. It requires the `usage:read` scope.
+
+Limits and errors
+The fictional API permits 120 requests per minute per workspace. HTTP 429 includes a `Retry-After` header. Clients should use exponential backoff with jitter and must not retry 400, 401, or 403 responses automatically. Common responses: 400 invalid event, 401 missing/invalid token, 403 insufficient scope, 404 unknown event, 413 body too large, 429 rate limited, and 503 temporary ingestion outage.

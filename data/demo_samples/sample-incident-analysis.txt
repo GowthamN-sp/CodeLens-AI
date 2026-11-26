@@ -1,0 +1,35 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics Incident Analysis - Delayed Event Dashboards
+Document type: Incident analysis
+Incident: NS-2026-014
+Severity: SEV-2
+Date: 2026-04-17
+
+This incident and the Northstar Analytics organization are fictional and created solely as sample engineering knowledge-base content.
+
+Summary
+From 14:32 UTC to 15:18 UTC, dashboard event counts were delayed by up to 46 minutes. The Edge Gateway continued accepting valid events and Kafka retained them. No accepted events were lost. API clients saw normal HTTP 202 responses, which confirmed queue acceptance rather than dashboard freshness.
+
+Customer impact
+Users of the fictional analytics dashboard saw stale hourly totals. Event ingestion and the event-status API remained available. The incident did not expose customer data or affect authentication.
+
+Cause
+At 14:29 UTC, a schema change increased the average normalized event size. The Warehouse Writer's batch memory grew above its configured limit. Workers restarted repeatedly before committing offsets, which increased consumer lag. A dashboard query cache then continued serving the previous hourly aggregate until the next successful warehouse refresh.
+
+Detection and response
+The consumer-lag alert fired at 14:36 UTC, seven minutes after the first affected batch. On-call paused the rollout, reduced the writer batch size from 1,000 to 250 events, and raised the worker memory limit from 512 MiB to 768 MiB. Healthy workers resumed consumption at 14:51 UTC. The backlog was drained by 15:18 UTC. The team verified that Kafka offsets advanced and compared accepted event identifiers against warehouse rows.
+
+Contributing factors
+- The schema rollout had no representative large-payload load test.
+- The lag alert threshold was 10 minutes, too slow for the dashboard freshness objective.
+- The dashboard showed no visible “data current through” timestamp.
+- Worker restart alerts did not include the active schema version.
+
+Corrective actions
+1. Add a large-payload canary test to schema-change review.
+2. Alert on consumer lag above three minutes for five consecutive minutes.
+3. Display the latest warehouse refresh timestamp in dashboards.
+4. Emit worker restart metrics tagged with schema version.
+5. Add a bounded batch-size safeguard that reduces batch size before the worker reaches its memory limit.
+
+The incident review concluded that queue durability prevented data loss, but the API's 202 response needed clearer documentation as an acceptance signal rather than a processing guarantee.

@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: codelens-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-prod.txt
+    startCommand: python -m backend.seed_demo && python -m uvicorn backend.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: LLM_PROVIDER
+        value: groq
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-20b
+      - key: VECTOR_STORE
+        value: pgvector
+      - key: DATABASE_URL
+        sync: false
+      - key: EMBEDDING_PROVIDER
+        value: fastembed
+      - key: EMBEDDING_MODEL
+        value: sentence-transformers/all-MiniLM-L6-v2
+      - key: EMBEDDING_DIMENSION
+        value: "384"
+      - key: DEMO_MODE
+        value: "true"
+      - key: DEMO_UPLOADS_ENABLED
+        value: "false"
+      - key: DEMO_OWNER_ID
+        value: public-demo
+      - key: DEMO_DAILY_REQUEST_LIMIT
+        value: "50"
+      - key: FASTEMBED_THREADS
+        value: "1"
+      - key: FASTEMBED_CACHE_DIR
+        value: /tmp/codelens-models
+      - key: CORS_ORIGINS
+        sync: false

@@ -1,0 +1,23 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics Event Platform - System Architecture
+Document type: Engineering architecture
+Revision: 1.0
+
+Northstar Analytics is a fictional engineering organization. This document describes a fictional event analytics platform and does not describe a real company or production system.
+
+Purpose
+The platform receives product telemetry from customer applications and makes aggregated events available to internal dashboards. The design prioritizes bounded ingestion latency, replayable events, and graceful degradation when downstream analytics are delayed.
+
+Components and request flow
+1. Client SDKs send HTTPS events to the Edge Gateway. The gateway validates the service token, enforces a 256 KB request limit, and rejects malformed JSON.
+2. The Ingestion API assigns an event identifier and publishes accepted events to the `events-ingress` Kafka topic. It returns HTTP 202 after the broker acknowledges the write.
+3. Three consumer groups process the topic independently: schema validation, enrichment, and warehouse delivery. Each consumer stores its last committed offset.
+4. The Enrichment Worker adds a region and an ingestion timestamp. It writes normalized records to the `events-normalized` topic.
+5. The Warehouse Writer batches normalized events and stores them in the fictional Northstar warehouse. A failed batch is retried with exponential backoff; after five attempts, the event is sent to a dead-letter topic for investigation.
+6. The Dashboard API reads pre-aggregated hourly tables. It does not query the raw Kafka stream.
+
+Availability and data boundaries
+Kafka is the durable handoff between ingestion and asynchronous processing. The platform may accept events while the warehouse is unavailable; dashboards can therefore lag behind accepted ingestion. Client service tokens are scoped to one workspace. Customer payloads are not written to application logs. The design does not promise exactly-once delivery: consumers use idempotent writes keyed by event identifier.
+
+Operations
+The primary service indicators are gateway acceptance rate, broker publish latency, consumer lag, dead-letter count, and dashboard data freshness. An on-call engineer should inspect consumer lag and the dead-letter topic before replaying an event range. Replay is performed by a controlled operator job with an explicit time range and workspace identifier.

@@ -15,7 +15,7 @@ export default function App() {
   const [filter, setFilter] = useLocalStorage("codelens-filter", "all");
   const [messages, setMessages] = useLocalStorage("codelens-chat", []);
   const [documents, setDocuments] = useState([]);
-  const [status, setStatus] = useState({ indexed_chunks: 0, ollama_model: "llama3.2:3b" });
+  const [status, setStatus] = useState({ indexed_chunks: 0, llm_model: "llama3.2:3b", document_mutations_enabled: true });
   const [sources, setSources] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -58,7 +58,7 @@ export default function App() {
     try {
       await streamChat({
         question: trimmed,
-        docType: filter,
+        docType: status.document_mutations_enabled ? filter : "all",
         signal: controller.signal,
         onEvent: (event) => {
           if (chatSessionRef.current !== chatSession) return;
@@ -157,13 +157,13 @@ export default function App() {
     <div className="app-shell">
       <Sidebar page={page} onNavigate={(next) => { setPage(next); setMobileNav(false); }} onNewChat={startNewChat} documentCount={documents.length} />
       <div className={`main-area ${mobileNav ? "nav-open" : ""}`}>
-        <Topbar title={pageMeta[page][0]} subtitle={pageMeta[page][1]} model={status.ollama_model} onMenu={() => setMobileNav((value) => !value)} />
+        <Topbar title={pageMeta[page][0]} subtitle={pageMeta[page][1]} model={status.llm_model} onMenu={() => setMobileNav((value) => !value)} />
         <div className="toast-area">
           {notice && <div className="toast success"><Sparkles size={15} /> {notice}</div>}
           {error && <div className="toast error">{error}</div>}
         </div>
-        {page === "chat" && <ChatPage {...{ messages, question, setQuestion, loading, filter, setFilter, sendQuestion, stopGeneration, sources }} onNavigateDocuments={() => setPage("documents")} indexedChunks={status.indexed_chunks} documents={documents} />}
-        {page === "documents" && <DocumentsPage {...{ documents, uploadType, setUploadType, onUpload: handleUpload, uploading, onDelete: handleDelete, onReindex: handleReindex, working: workingDoc }} />}
+        {page === "chat" && <ChatPage {...{ messages, question, setQuestion, loading, setFilter, sendQuestion, stopGeneration, sources }} filter={status.document_mutations_enabled ? filter : "all"} onNavigateDocuments={() => setPage("documents")} indexedChunks={status.indexed_chunks} documents={documents} readOnly={!status.document_mutations_enabled} />}
+        {page === "documents" && <DocumentsPage {...{ documents, uploadType, setUploadType, onUpload: handleUpload, uploading, onDelete: handleDelete, onReindex: handleReindex, working: workingDoc, readOnly: !status.document_mutations_enabled }} />}
         {page === "evaluation" && <EvaluationPage evaluation={evaluation} evaluationLoading={evaluationLoading} onRun={handleEvaluation} />}
       </div>
     </div>

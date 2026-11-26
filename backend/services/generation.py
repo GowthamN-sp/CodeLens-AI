@@ -1,6 +1,18 @@
-import ollama
+import json
+import httpx
 
-from backend.config import OLLAMA_KEEP_ALIVE, OLLAMA_MODEL, SYSTEM_PROMPT
+from backend.config import (
+    GROQ_API_KEY,
+    GROQ_MODEL,
+    LLM_MAX_TOKENS,
+    LLM_PROVIDER,
+    LLM_REQUEST_TIMEOUT,
+    LLM_TEMPERATURE,
+    OLLAMA_BASE_URL,
+    OLLAMA_KEEP_ALIVE,
+    OLLAMA_MODEL,
+    SYSTEM_PROMPT,
+)
 
 
 class OllamaConnectionError(Exception):
@@ -8,6 +20,14 @@ class OllamaConnectionError(Exception):
 
 
 class OllamaModelNotFoundError(Exception):
+    pass
+
+
+class GroqConfigurationError(Exception):
+    pass
+
+
+class GroqRequestError(Exception):
     pass
 
 
@@ -48,7 +68,7 @@ def handle_ollama_error(exc):
     raise OllamaConnectionError("Could not connect to Ollama. Make sure Ollama is running.") from exc
 
 
-def stream_answer(question: str, chunks: list[dict], model: str = OLLAMA_MODEL):
+def stream_answer(question: str, chunks: list[dict], model: str | None = None):
     if not chunks:
         yield {"type": "token", "content": "I couldn't find enough information in the available documents."}
         return
@@ -56,8 +76,20 @@ def stream_answer(question: str, chunks: list[dict], model: str = OLLAMA_MODEL):
     prompt, sources = build_prompt(question, chunks)
     yield {"type": "sources", "sources": sources}
 
+    if LLM_PROVIDER == "groq":
+        yield from _stream_groq(prompt)
+        return
+    yield from _stream_ollama(prompt, model or OLLAMA_MODEL)
+
+
+def _stream_ollama(prompt: str, model: str):
     try:
-        response_stream = ollama.chat(
+        try:
+            import ollama
+        except ImportError as exc:
+            raise OllamaConnectionError("Ollama support is not installed.") from exc
+        client = ollama.Client(host=OLLAMA_BASE_URL, timeout=LLM_REQUEST_TIMEOUT)
+        response_stream = client.chat(
             model=model,
             messages=[
                 {"role": "system", "content": SYSTEM_PROMPT},
@@ -65,6 +97,7 @@ def stream_answer(question: str, chunks: list[dict], model: str = OLLAMA_MODEL):
             ],
             stream=True,
             keep_alive=OLLAMA_KEEP_ALIVE,
+            options={"temperature": LLM_TEMPERATURE, "num_predict": LLM_MAX_TOKENS},
         )
         for response in response_stream:
             token = response.get("message", {}).get("content", "")
@@ -72,3 +105,64 @@ def stream_answer(question: str, chunks: list[dict], model: str = OLLAMA_MODEL):
                 yield {"type": "token", "content": token}
     except Exception as exc:
         handle_ollama_error(exc)
+
+
+def _stream_groq(prompt: str):
+    if not GROQ_API_KEY:
+        raise GroqConfigurationError("Groq is not configured: GROQ_API_KEY is missing.")
+
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": GROQ_MODEL,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": LLM_TEMPERATURE,
+        "max_tokens": LLM_MAX_TOKENS,
+        "stream": True,
+    }
+    try:
+        with httpx.stream(
+            "POST",
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers=headers,
+            json=payload,
+            timeout=LLM_REQUEST_TIMEOUT,
+        ) as response:
+            if response.status_code == 401:
+                raise GroqConfigurationError("Groq rejected the API key.")
+            if response.status_code == 404:
+                raise GroqRequestError(f"Groq model '{GROQ_MODEL}' is unavailable.")
+            if response.status_code == 429:
+                raise GroqRequestError("Groq rate limit reached. Please retry shortly.")
+            if response.status_code >= 400:
+                raise GroqRequestError("Groq is unavailable. Please retry later.")
+
+            for line in response.iter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    parsed = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                choices = parsed.get("choices") or []
+                if not choices:
+                    continue
+                token = choices[0].get("delta", {}).get("content", "")
+                if token:
+                    yield {"type": "token", "content": token}
+    except GroqConfigurationError:
+        raise
+    except GroqRequestError:
+        raise
+    except httpx.TimeoutException as exc:
+        raise GroqRequestError("Groq request timed out. Please retry.") from exc
+    except httpx.HTTPError as exc:
+        raise GroqRequestError("Could not connect to Groq.") from exc
