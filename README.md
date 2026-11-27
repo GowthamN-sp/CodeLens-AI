@@ -86,7 +86,11 @@ flowchart LR
 
 ## Live Demo
 
-Deployment status: not deployed. The repository is prepared for manual free-tier deployment, but the live URL is not provided until cloud deployment is confirmed.
+[Open the live demo](https://code-lens-ai-murex.vercel.app) · [API health check](https://codelens-api-72gr.onrender.com/api/health)
+
+Try one of the suggested questions to see a streamed answer with citations from three preloaded engineering documents. The public demo is read-only. The React frontend runs on Vercel, the FastAPI backend runs on Render, and Neon PostgreSQL with pgvector stores the indexed content. Groq generates the answers.
+
+The first request after inactivity may take a minute while the backend starts.
 
 ## Author
 
