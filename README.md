@@ -3,6 +3,8 @@
 
 CodeLens AI transforms technical documents into searchable, context-aware knowledge using Retrieval-Augmented Generation (RAG). It helps users ask natural-language questions across engineering documents and receive streaming answers grounded in retrieved source evidence.
 
+**[Try the live demo](https://code-lens-ai-murex.vercel.app/)** · Pick a suggested question and watch the answer stream with citations from the sample documents. The demo is read-only, and the first request can take a minute.
+
 ![Frontend](https://img.shields.io/badge/Frontend-React-61DAFB)
 ![Backend](https://img.shields.io/badge/Backend-FastAPI-009688)
 ![RAG](https://img.shields.io/badge/Architecture-RAG-4B0082)
