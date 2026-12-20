@@ -2,25 +2,73 @@
   {
     "id": "eng-db",
     "question": "How does the Northstar event platform process accepted events?",
-    "expected_sources": ["sample-system-architecture.txt"],
+    "expected_sources": [
+      "sample-system-architecture.txt"
+    ],
     "doc_type": "engineering"
   },
   {
     "id": "eng-incident",
     "question": "What caused the production incident?",
-    "expected_sources": ["sample-incident-analysis.txt"],
+    "expected_sources": [
+      "sample-incident-analysis.txt"
+    ],
     "doc_type": "engineering"
   },
   {
     "id": "eng-cache",
     "question": "What authentication and rate limits does the Northstar REST API use?",
-    "expected_sources": ["sample-rest-api-reference.txt"],
+    "expected_sources": [
+      "sample-rest-api-reference.txt"
+    ],
     "doc_type": "engineering"
   },
   {
     "id": "eng-setup",
     "question": "What does the Northstar POST /events HTTP 202 response guarantee?",
-    "expected_sources": ["sample-rest-api-reference.txt"],
+    "expected_sources": [
+      "sample-rest-api-reference.txt"
+    ],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "schema",
+    "question": "What operational tables does Northstar use?",
+    "expected_sources": [
+      "sample-database-schema.txt"
+    ],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "onboard",
+    "question": "How should a new Northstar developer test synthetic events?",
+    "expected_sources": [
+      "sample-developer-onboarding.txt"
+    ],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "deploy",
+    "question": "How are Northstar deployments rolled out and rolled back?",
+    "expected_sources": [
+      "sample-deployment-procedures.txt"
+    ],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "security",
+    "question": "What is the policy for storing and rotating Northstar service tokens?",
+    "expected_sources": [
+      "sample-security-policy.txt"
+    ],
+    "doc_type": "engineering"
+  },
+  {
+    "id": "release",
+    "question": "What changed in Northstar release 1.1?",
+    "expected_sources": [
+      "sample-release-notes.txt"
+    ],
     "doc_type": "engineering"
   }
 ]

@@ -1,26 +1,26 @@
-import { ArrowUpRight, Lightbulb } from "lucide-react";
-
-export default function SuggestedQuestions({ onAsk, mode }) {
-  const questions = mode === "resume"
+import { ArrowUpRight, Workflow, ShieldCheck, Activity } from "lucide-react";
+export default function SuggestedQuestions({ onAsk, documents = [] }) {
+  const samples = documents.some((d) => d.source.startsWith("sample-"));
+  const questions = samples
     ? [
-        "What projects are described in the engineering samples?",
-        "Which service owns event normalization?",
-        "What were the incident's corrective actions?",
+        ["How does the event pipeline work?", Workflow],
+        ["What authentication does the API use?", ShieldCheck],
+        ["What caused the dashboard delay?", Activity],
       ]
     : [
-        "How does the Northstar event platform process events?",
-        "What authentication and rate limits does the REST API use?",
-        "What caused the dashboard delay and how was it resolved?",
+        ["Summarize the architecture in these documents.", Workflow],
+        ["What security policies are documented?", ShieldCheck],
+        ["What incidents and fixes are described?", Activity],
       ];
-
   return (
-    <div className="suggested-block">
-      <div className="suggested-title"><Lightbulb size={15} /> Try a question</div>
-      <div className="suggested-list">
-        {questions.map((question) => (
-          <button key={question} onClick={() => onAsk(question)}>{question}<ArrowUpRight size={14} /></button>
-        ))}
-      </div>
+    <div className="suggested-list">
+      {questions.map(([q, Icon]) => (
+        <button key={q} onClick={() => onAsk(q)}>
+          <Icon size={17} />
+          <span>{q}</span>
+          <ArrowUpRight size={14} />
+        </button>
+      ))}
     </div>
   );
 }

@@ -1,9 +1,16 @@
 from fastapi import APIRouter, HTTPException
 
-from backend.config import DEMO_MODE
+from backend.config import DEMO_MODE, BASE_DIR
+import json
 from backend.services.evaluation import load_cases, run_evaluation
 
 router = APIRouter(prefix="/api/evaluation", tags=["evaluation"])
+
+
+@router.get("/report")
+def report():
+    path = BASE_DIR / "evaluation" / "report.json"
+    return {"report": json.loads(path.read_text(encoding="utf-8")) if path.exists() else None}
 
 
 @router.get("/cases")

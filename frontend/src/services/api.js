@@ -1,58 +1,94 @@
-export const API_BASE =
+import { createNDJSONParser } from "../utils/stream";
+export const API_BASE = (
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? "http://127.0.0.1:8000" : "");
-
-export async function getHealth() {
-  const response = await fetch(`${API_BASE}/api/health`);
-  if (!response.ok) throw new Error("Backend is unavailable.");
-  return response.json();
+  (import.meta.env.DEV ? "http://127.0.0.1:8000" : "")
+).replace(/\/$/, "");
+export async function request(path, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 65000);
+  try {
+    const response = await fetch(API_BASE + path, {
+      ...options,
+      signal: options.signal || controller.signal,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const error = new Error(
+        typeof data.detail === "string"
+          ? data.detail
+          : response.status === 422
+            ? "Please check the request fields."
+            : "The service could not complete this request.",
+      );
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  } catch (err) {
+    if (err.name === "AbortError" && !options.signal)
+      throw new Error("The service took too long to respond. Please retry.");
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
-
-export async function getDocuments() {
-  const response = await fetch(`${API_BASE}/api/documents`);
-  if (!response.ok) throw new Error("Could not load documents.");
-  return response.json();
+export const getHealth = () => request("/api/health");
+export const getDocuments = () => request("/api/documents");
+export const getEvaluationReport = () => request("/api/evaluation/report");
+export const runEvaluation = () =>
+  request("/api/evaluation/run", { method: "POST" });
+export const retrieve = (question, doc_type, top_k) =>
+  request("/api/retrieval", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, doc_type, top_k }),
+  });
+export const previewDocument = (source) =>
+  request("/api/documents/" + encodeURIComponent(source) + "/preview");
+export const deleteDocument = (source) =>
+  request("/api/documents/" + encodeURIComponent(source), { method: "DELETE" });
+export const reindexDocument = (source) =>
+  request("/api/documents/" + encodeURIComponent(source) + "/reindex", {
+    method: "POST",
+  });
+export function uploadDocument(file, docType, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const form = new FormData();
+    form.append("file", file);
+    form.append("doc_type", docType);
+    xhr.open("POST", API_BASE + "/api/documents/upload");
+    xhr.timeout = 120000;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable)
+        onProgress(Math.round((e.loaded / e.total) * 100));
+    };
+    xhr.onload = () => {
+      let data;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        reject(new Error("Invalid upload response."));
+        return;
+      }
+      xhr.status < 300
+        ? resolve(data)
+        : reject(
+            new Error(
+              typeof data.detail === "string" ? data.detail : "Upload failed.",
+            ),
+          );
+    };
+    xhr.onerror = () => reject(new Error("Upload connection failed."));
+    xhr.ontimeout = () =>
+      reject(
+        new Error("Indexing timed out. Refresh the library before retrying."),
+      );
+    xhr.send(form);
+  });
 }
-
-export async function uploadDocument(file, docType) {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("doc_type", docType);
-  const response = await fetch(`${API_BASE}/api/documents/upload`, { method: "POST", body: form });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Upload failed.");
-  return data;
-}
-
-export async function deleteDocument(source) {
-  const response = await fetch(`${API_BASE}/api/documents/${encodeURIComponent(source)}`, { method: "DELETE" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Delete failed.");
-  return data;
-}
-
-export async function reindexDocument(source) {
-  const response = await fetch(`${API_BASE}/api/documents/${encodeURIComponent(source)}/reindex`, { method: "POST" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Re-index failed.");
-  return data;
-}
-
-export async function getEvaluationCases() {
-  const response = await fetch(`${API_BASE}/api/evaluation/cases`);
-  if (!response.ok) throw new Error("Could not load evaluation cases.");
-  return response.json();
-}
-
-export async function runEvaluation() {
-  const response = await fetch(`${API_BASE}/api/evaluation/run`, { method: "POST" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || "Evaluation failed.");
-  return data;
-}
-
 export async function streamChat({ question, docType, onEvent, signal }) {
-  const response = await fetch(`${API_BASE}/api/chat/stream`, {
+  const response = await fetch(API_BASE + "/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, doc_type: docType }),
@@ -60,24 +96,34 @@ export async function streamChat({ question, docType, onEvent, signal }) {
   });
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.detail || "The request failed.");
+    const error = new Error(
+      typeof data.detail === "string" ? data.detail : "The request failed.",
+    );
+    error.status = response.status;
+    throw error;
   }
-  if (!response.body) throw new Error("Streaming is not supported by this browser.");
-
+  if (!response.body)
+    throw new Error("This browser does not support streaming.");
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() || "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      onEvent(JSON.parse(line));
+  let completed = false;
+  const parser = createNDJSONParser((event) => {
+    if (event.type === "error") throw new Error(event.message);
+    if (event.type === "done") completed = true;
+    onEvent(event);
+  });
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parser.push(value);
     }
+    parser.finish();
+    if (!completed && !signal.aborted)
+      throw new Error(
+        "The response ended early. Retry to generate a complete answer.",
+      );
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
   }
-  if (buffer.trim()) onEvent(JSON.parse(buffer));
 }

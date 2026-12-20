@@ -1,0 +1,36 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700;750;800&family=JetBrains+Mono:wght@400;500&display=swap");
+:root {
+  font-family: Inter, system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+  --bg: #101114;
+  --surface: #191b20;
+  --elevated: #22242a;
+  --border: #303238;
+  --accent: #a8f5c5;
+  --accent-ink: #12281b;
+  --text: #f4f4f5;
+  --muted: #a1a1aa;
+  --subtle: #8d909a;
+  --danger: #ffb0b8;
+  --shadow: 0 16px 48px #0003;
+  --mono: "JetBrains Mono", monospace;
+  --radius: 12px;
+  --sidebar: 244px;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f8f9;
+  --surface: #fff;
+  --elevated: #eff1f3;
+  --border: #d9dde2;
+  --accent: #207345;
+  --accent-ink: #fff;
+  --text: #181b20;
+  --muted: #626670;
+  --subtle: #686d77;
+  --danger: #ae263e;
+  --shadow: 0 16px 48px #15253b0b;
+}

@@ -1,0 +1,11 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics - Developer Onboarding
+Revision: 1.0
+
+Northstar Analytics is fictional. Read sample-system-architecture.txt for component responsibilities and sample-rest-api-reference.txt for the API contract.
+
+Prerequisites: Python 3.11, Node.js 20, access to the fictional development Kafka cluster and a local PostgreSQL database. Copy the example environment file and set DATABASE_URL=<development-database-url>, KAFKA_BROKERS=<development-broker>, SERVICE_TOKEN=<workspace-scoped-placeholder>. These are placeholders, never usable credentials. Never use production tokens locally.
+
+Apply the development schema, start the Ingestion API, Enrichment Worker and Warehouse Writer independently. Send a small synthetic event to POST /events. HTTP 202 means Kafka acknowledged the durable write; check GET /events/{event_id} for eventual delivery.
+
+Run unit tests before opening a pull request and integration tests against synthetic workspace data. Inspect gateway acceptance rate, publish latency and consumer lag when debugging. The Dashboard API reads hourly aggregates; a fresh 202 response does not imply immediate dashboard freshness. Follow sample-security-policy.txt for secret handling and sample-deployment-procedures.txt for releases.

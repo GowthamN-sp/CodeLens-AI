@@ -5,7 +5,7 @@ This guide describes the repository's local development configuration only. Use 
 ## Prerequisites
 
 - Python 3.10 or newer
-- Node.js 18 or newer
+- Node.js 22.12 or newer (as required by `frontend/package.json`)
 - Ollama for local generation
 
 The local ChromaDB data, documents, and vector indexes remain in the repository's existing `chroma_db/` and `data/` directories.
@@ -15,8 +15,9 @@ The local ChromaDB data, documents, and vector indexes remain in the repository'
 Copy `.env.example` to `.env`, then install:
 
 ```powershell
-.\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 Local defaults use:
@@ -42,9 +43,22 @@ npm run dev
 
 Set `VITE_API_BASE_URL=http://127.0.0.1:8000` for the local backend.
 
+Vite can select port 5174 when 5173 is occupied. Backend development defaults
+allow both ports on `localhost` and `127.0.0.1`. If you set `CORS_ORIGINS`
+yourself, it replaces those defaults: include the exact origin shown in the
+browser address bar, without a trailing slash, and restart the backend after
+changing environment variables. Production requires an explicit frontend origin.
+
 ## Tests
 
 ```powershell
-.\venv\Scripts\python.exe -m pytest tests -q
+.\.venv\Scripts\python.exe -m pytest tests -q
+npm --prefix frontend run test
+npm --prefix frontend run lint
 npm --prefix frontend run build
 ```
+
+The document regression suite uses temporary files and deterministic test
+embeddings. When ChromaDB is installed, it also verifies upload replacement and
+failure recovery against an isolated real Chroma database. It does not call a
+live embedding or generation provider.

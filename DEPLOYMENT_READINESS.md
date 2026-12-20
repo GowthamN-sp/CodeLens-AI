@@ -4,6 +4,32 @@
 
 The repository is prepared for manual free-tier deployment, but cloud credentials, live provider availability, Neon pgvector behavior, and live Render/Vercel deployments remain manual verification items.
 
+## Current verification — 2026-12-20
+
+Assessment: production-demo candidate; a public application with user-managed documents still requires authentication and authorization. This review covers repository behavior and local checks, not a live deployment or a dependency vulnerability audit. The results here supersede the older test counts below.
+
+Fixed in this review:
+
+- Explicit re-indexing rebuilds unchanged documents for both stores. Changing a document category also updates the index instead of being ignored as a duplicate.
+- Chroma replacements insert a fresh generation before deleting previous chunks, with cleanup on insertion failure. Regression tests cover partial writes and deletion failure before old chunks are removed.
+- Filename normalization handles Windows and POSIX client paths consistently, rejects reserved and oversized names, and rejects path aliases on preview/delete/re-index routes.
+- Upload validation checks the entire text for binary NUL bytes. Indexing and document-limit checks run in a worker thread, and upload files close after success or failure.
+- Uploads may replace an existing document at the configured document limit. Duplicate responses report the collection's total chunk count consistently.
+- PostgreSQL deletion leaves local files alone. Local deletion correctly reports success for an unindexed file. Document listing handles null legacy metadata and avoids redundant per-file database reads.
+
+Verified locally:
+
+| Check | Result |
+|---|---|
+| Backend regression suite | 85 passed, including an isolated real Chroma database test |
+| Frontend suite | 11 passed across 3 test files |
+| Frontend lint | Passed |
+| Frontend production build | Passed |
+
+The real Chroma test exercises upload, duplicate detection, forced re-indexing, category changes, and an injected partial insertion failure. It verifies that the previous indexed content and on-disk file survive that failure. Embeddings are supplied by a test double; this does not validate a live embedding model or LLM.
+
+Release gaps remain: no account authentication or per-user authorization; the configured owner is shared; the IP limiter is process-local; live Groq, Neon, Render and Vercel checks remain outstanding. Keep public document mutations disabled. Chroma replacement and local file publication are not one transaction: crashes, partial deletion failures, concurrent writes or filesystem errors can still require reconciliation. PostgreSQL remains the production storage path with transactional replacement. This pass did not perform browser layout, load, recovery or live-provider testing.
+
 ## Initial Audit Findings
 
 - PASS: FastAPI and React structure is modular and reusable.

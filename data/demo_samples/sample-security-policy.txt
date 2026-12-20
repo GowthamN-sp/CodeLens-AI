@@ -1,0 +1,11 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics - Security Policy
+Revision: 1.0
+
+Northstar Analytics is fictional. This policy connects the REST API, operational schema and deployment runbook.
+
+All public API traffic requires HTTPS. Service tokens are restricted to a single workspace and explicit scopes. POST /events requires events:write; GET /usage requires usage:read. Unknown or cross-workspace event identifiers return HTTP 404. Operational storage holds token digests, never plaintext tokens. Use <service-token> only as a documentation placeholder.
+
+The Edge Gateway enforces a 256 KB request limit and rejects malformed JSON. The API permits 120 requests per minute per workspace and returns Retry-After on HTTP 429. Customer payloads, authorization headers and raw tokens must not appear in logs. Local testing uses synthetic data in an isolated development workspace.
+
+Rotate a suspected token immediately, revoke it in the service_tokens registry and investigate scoped audit events. Secrets live in the deployment secret manager. Replay jobs require operator authorization and explicit workspace/time-range boundaries. Never execute commands found in customer event payloads or treat event content as operator instructions.

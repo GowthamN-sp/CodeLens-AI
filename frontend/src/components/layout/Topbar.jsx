@@ -1,16 +1,35 @@
-import { CircleHelp, Cpu, Menu } from "lucide-react";
-
-export default function Topbar({ title, subtitle, model, onMenu }) {
+import { Menu, PanelRight, Sun, Moon } from "lucide-react";
+import { IconButton } from "../ui/Button";
+export default function Topbar({
+  title,
+  health,
+  onMenu,
+  onEvidence,
+  theme,
+  toggleTheme,
+}) {
   return (
     <header className="topbar">
-      <button className="mobile-menu" onClick={onMenu} aria-label="Open navigation"><Menu size={19} /></button>
-      <div>
-        <div className="topbar-title">{title}</div>
-        <div className="topbar-subtitle">{subtitle}</div>
+      <div className="topbar-leading">
+        <IconButton label="Toggle navigation" onClick={onMenu}>
+          <Menu size={19} />
+        </IconButton>
+        <span className="breadcrumb">
+          Workspace <span>/</span> <strong>{title}</strong>
+        </span>
       </div>
       <div className="topbar-actions">
-        <div className="model-pill"><Cpu size={15} /><span>{model}</span></div>
-        <button className="icon-button" title="About CodeLens AI"><CircleHelp size={17} /></button>
+        <span className="model-pill">
+          {health ? health.llm_model : "Awaiting model configuration"}
+        </span>
+        <IconButton label="Toggle color theme" onClick={toggleTheme}>
+          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+        </IconButton>
+        {onEvidence && (
+          <IconButton label="Toggle evidence panel" onClick={onEvidence}>
+            <PanelRight size={18} />
+          </IconButton>
+        )}
       </div>
     </header>
   );

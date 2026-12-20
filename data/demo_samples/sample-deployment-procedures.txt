@@ -1,0 +1,11 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics - Deployment Procedures
+Revision: 1.0
+
+Northstar Analytics is fictional. The deployment procedure applies to the Ingestion API, Enrichment Worker, Warehouse Writer and Dashboard API from sample-system-architecture.txt.
+
+A release begins with reviewed code, unit tests, backward-compatible schema validation and staging integration tests using synthetic events. Additive database changes are applied before upgrading consumers. Operators verify event identifiers, workspace isolation and warehouse idempotency in staging.
+
+Roll out the Ingestion API first to a small traffic slice. Observe gateway acceptance rate and broker publish latency. Upgrade workers one consumer group at a time, preserving committed offsets. Compare consumer lag, dead-letter count and dashboard freshness to the pre-release baseline. Promotion requires on-call approval; the fictional documentation does not define numerical service-level targets.
+
+Rollback means restoring the previous compatible application release and pausing promotion. Do not delete Kafka topics or reset offsets during routine rollback. Replay requires a separately approved operator job specifying workspace identifier and time range. Consult sample-incident-analysis.txt before increasing Warehouse Writer batch sizes.

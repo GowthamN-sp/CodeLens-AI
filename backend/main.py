@@ -9,7 +9,8 @@ from backend.api.chat import router as chat_router
 from backend.api.documents import router as documents_router
 from backend.api.evaluation import router as evaluation_router
 from backend.api.health import router as health_router
-from backend.config import APP_ENV, CORS_ORIGINS, MAX_REQUESTS_PER_MINUTE
+from backend.api.retrieval import router as retrieval_router
+from backend.config import APP_ENV, CORS_ORIGINS, MAX_REQUESTS_PER_MINUTE, MAX_UPLOAD_MB
 
 app = FastAPI(
     title="CodeLens AI API",
@@ -19,18 +20,11 @@ app = FastAPI(
     redoc_url="/redoc" if APP_ENV != "production" else None,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 app.include_router(health_router)
 app.include_router(chat_router)
 app.include_router(documents_router)
 app.include_router(evaluation_router)
+app.include_router(retrieval_router)
 
 
 _request_windows: OrderedDict[str, list[float]] = OrderedDict()
@@ -58,7 +52,15 @@ def allow_rate_limited_request(key: str, now: float) -> bool:
 
 @app.middleware("http")
 async def rate_limit_expensive_requests(request: Request, call_next):
-    if request.url.path.startswith(("/api/chat", "/api/evaluation", "/api/documents/upload")):
+    if request.method in {"POST", "PUT", "PATCH"} and request.url.path.startswith("/api/"):
+        limit = (MAX_UPLOAD_MB * 1024 * 1024 + 65536) if request.url.path == "/api/documents/upload" else 16384
+        body = bytearray()
+        async for piece in request.stream():
+            if len(body) + len(piece) > limit:
+                return JSONResponse(status_code=413, content={"detail": "Request body is too large."})
+            body.extend(piece)
+        request._body = bytes(body)
+    if request.url.path.startswith(("/api/chat", "/api/retrieval", "/api/evaluation", "/api/documents/upload")):
         key = request.client.host if request.client else "unknown"
         if not allow_rate_limited_request(key, time.monotonic()):
             return JSONResponse(status_code=429, content={"detail": "Rate limit exceeded. Please retry shortly."})
@@ -75,3 +77,14 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     if APP_ENV == "production":
         return JSONResponse(status_code=500, content={"detail": "An unexpected server error occurred."})
     return JSONResponse(status_code=500, content={"detail": str(exc)})
+
+
+# Register after the request guards so their 413/429 responses also receive
+# CORS headers. Browser preflight must not consume an application rate limit.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)

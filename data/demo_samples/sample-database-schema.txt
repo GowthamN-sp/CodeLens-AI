@@ -1,0 +1,11 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics - Database Schema
+Revision: 1.0
+
+Northstar Analytics is fictional. This schema describes the platform in sample-system-architecture.txt.
+
+The operational PostgreSQL database contains workspaces(id UUID primary key, name, created_at), service_tokens(id, workspace_id, token_digest, scopes, revoked_at), event_receipts(event_id UUID primary key, workspace_id, accepted_at, delivery_status), and replay_jobs(id, workspace_id, range_start, range_end, requested_by, status). No raw service token is persisted. Workspaces own tokens and event receipts; foreign keys use workspace_id.
+
+The analytics warehouse contains normalized_events(event_id, workspace_id, region, received_at, event_name) and hourly_event_counts(workspace_id, hour_start, event_name, total). Warehouse Writer performs idempotent writes keyed by event_id. The dashboard reads hourly_event_counts, not Kafka.
+
+An index on event_receipts(workspace_id, accepted_at) supports workspace timelines. Replay jobs require an explicit workspace and time range. Schema migrations run against staging first; backward-compatible additive changes precede consumer upgrades. See sample-deployment-procedures.txt and sample-security-policy.txt.

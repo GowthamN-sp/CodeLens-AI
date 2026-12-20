@@ -99,10 +99,14 @@ def _stream_ollama(prompt: str, model: str):
             keep_alive=OLLAMA_KEEP_ALIVE,
             options={"temperature": LLM_TEMPERATURE, "num_predict": LLM_MAX_TOKENS},
         )
-        for response in response_stream:
-            token = response.get("message", {}).get("content", "")
-            if token:
-                yield {"type": "token", "content": token}
+        try:
+            for response in response_stream:
+                token = response.get("message", {}).get("content", "")
+                if token:
+                    yield {"type": "token", "content": token}
+        finally:
+            response_stream.close()
+            client._client.close()
     except Exception as exc:
         handle_ollama_error(exc)
 

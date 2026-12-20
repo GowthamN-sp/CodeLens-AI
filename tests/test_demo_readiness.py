@@ -57,10 +57,10 @@ def test_seed_demo_documents_is_persistent_and_idempotent(monkeypatch):
     first = demo_seeding.seed_demo_documents()
     second = demo_seeding.seed_demo_documents()
 
-    assert len(first) == 3
+    assert len(first) == len(list(demo_seeding.SAMPLE_DIRECTORY.glob("*.txt")))
     assert all(result["status"] == "seeded" for result in first)
     assert all(result["status"] == "already_seeded" for result in second)
-    assert len(indexed) == 3
+    assert len(indexed) == len(first)
 
 
 def test_seed_rejects_non_demo_owner(monkeypatch):

@@ -1,171 +1,236 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
-import Sidebar from "./components/layout/Sidebar";
+import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Outlet,
+  useLocation,
+  Navigate,
+  Link,
+} from "react-router-dom";
+import Sidebar, { navigation } from "./components/layout/Sidebar";
 import Topbar from "./components/layout/Topbar";
-import ChatPage from "./pages/ChatPage";
-import DocumentsPage from "./pages/DocumentsPage";
-import EvaluationPage from "./pages/EvaluationPage";
-import { deleteDocument, getDocuments, getEvaluationCases, getHealth, reindexDocument, runEvaluation, streamChat, uploadDocument } from "./services/api";
+import Dialog from "./components/ui/Dialog";
+import { PrimaryButton, IconButton } from "./components/ui/Button";
+import { useChat } from "./hooks/useChat";
+import { useConnection } from "./hooks/useConnection";
 import { useLocalStorage } from "./hooks/useLocalStorage";
-
-export default function App() {
-  const [page, setPage] = useState("chat");
-  const [mobileNav, setMobileNav] = useState(false);
-  const [question, setQuestion] = useState("");
-  const [filter, setFilter] = useLocalStorage("codelens-filter", "all");
-  const [messages, setMessages] = useLocalStorage("codelens-chat", []);
-  const [documents, setDocuments] = useState([]);
-  const [status, setStatus] = useState({ indexed_chunks: 0, llm_model: "llama3.2:3b", document_mutations_enabled: true });
-  const [sources, setSources] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [uploadType, setUploadType] = useState("engineering");
-  const [workingDoc, setWorkingDoc] = useState("");
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [evaluation, setEvaluation] = useState(null);
-  const [evaluationLoading, setEvaluationLoading] = useState(false);
-  const abortRef = useRef(null);
-  const chatSessionRef = useRef(0);
-
-  const refresh = useCallback(async () => {
-    try {
-      const [health, docs] = await Promise.all([getHealth(), getDocuments()]);
-      setStatus(health);
-      setDocuments(docs.documents || []);
-    } catch (err) {
-      setError(err.message || "Could not reach the backend.");
-    }
-  }, []);
-
-  useEffect(() => { refresh(); }, [refresh]);
-
-  const sendQuestion = async (eventOrQuestion) => {
-    if (eventOrQuestion?.preventDefault) eventOrQuestion.preventDefault();
-    const text = typeof eventOrQuestion === "string" ? eventOrQuestion : question;
-    const trimmed = text.trim();
-    if (!trimmed || loading) return;
-    const chatSession = chatSessionRef.current;
-    setQuestion("");
-    setError(""); setNotice(""); setSources([]); setLoading(true);
-    const userId = crypto.randomUUID();
-    const assistantId = crypto.randomUUID();
-    setMessages((current) => [...current, { id: userId, role: "user", content: trimmed }]);
-    setMessages((current) => [...current, { id: assistantId, role: "assistant", content: "", streaming: true, sources: [] }]);
-
-    const controller = new AbortController();
-    abortRef.current = controller;
-    try {
-      await streamChat({
-        question: trimmed,
-        docType: status.document_mutations_enabled ? filter : "all",
-        signal: controller.signal,
-        onEvent: (event) => {
-          if (chatSessionRef.current !== chatSession) return;
-          if (event.type === "sources") {
-            setSources(event.sources || []);
-            setMessages((current) => current.map((m) => m.id === assistantId ? { ...m, sources: event.sources || [] } : m));
-          }
-          if (event.type === "token") {
-            setMessages((current) => current.map((m) => m.id === assistantId ? { ...m, content: `${m.content}${event.content}` } : m));
-          }
-          if (event.type === "done") {
-            setMessages((current) => current.map((m) => m.id === assistantId ? { ...m, streaming: false } : m));
-          }
-          if (event.type === "error") throw new Error(event.message);
-        },
-      });
-    } catch (err) {
-      if (chatSessionRef.current === chatSession && err.name !== "AbortError") {
-        setError(err.message || "The request failed.");
-        setMessages((current) => current.filter((m) => m.id !== assistantId));
-      }
-    } finally {
-      if (chatSessionRef.current === chatSession) {
-        abortRef.current = null;
-        setLoading(false);
-        refresh();
-      }
-    }
-  };
-
-  const stopGeneration = () => {
-    chatSessionRef.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setMessages((current) => current.map((m) => m.streaming ? { ...m, streaming: false } : m));
-    setLoading(false);
-  };
-
-  const startNewChat = () => {
-    chatSessionRef.current += 1;
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setPage("chat");
-    setMobileNav(false);
-    setQuestion("");
-    setMessages([]);
-    setSources([]);
-    setLoading(false);
-    setError("");
-    setNotice("");
-  };
-
-  const handleUpload = async (file) => {
-    if (!file) return;
-    setUploading(true); setError(""); setNotice("");
-    try {
-      const result = await uploadDocument(file, uploadType);
-      setNotice(result.message);
-      await refresh();
-      setPage("documents");
-    } catch (err) { setError(err.message); }
-    finally { setUploading(false); }
-  };
-
-  const handleDelete = async (source) => {
-    if (!window.confirm(`Delete ${source}? This removes it from local storage and the vector index.`)) return;
-    setWorkingDoc(source); setError(""); setNotice("");
-    try { await deleteDocument(source); setNotice(`${source} deleted.`); await refresh(); }
-    catch (err) { setError(err.message); }
-    finally { setWorkingDoc(""); }
-  };
-
-  const handleReindex = async (source) => {
-    setWorkingDoc(source); setError(""); setNotice("");
-    try { await reindexDocument(source); setNotice(`${source} re-indexed.`); await refresh(); }
-    catch (err) { setError(err.message); }
-    finally { setWorkingDoc(""); }
-  };
-
-  const handleEvaluation = async () => {
-    setEvaluationLoading(true); setError("");
-    try {
-      await getEvaluationCases();
-      setEvaluation(await runEvaluation());
-    } catch (err) { setError(err.message); }
-    finally { setEvaluationLoading(false); }
-  };
-
-  const pageMeta = {
-    chat: ["Knowledge Chat", "Grounded answers from your indexed documents"],
-    documents: ["Documents", "Manage your local knowledge base"],
-    evaluation: ["RAG Evaluation", "Measure retrieval quality and latency"],
-  };
-
+const LandingPage = lazy(() => import("./pages/LandingPage"));
+const ChatPage = lazy(() => import("./pages/ChatPage"));
+const DocumentsPage = lazy(() => import("./pages/DocumentsPage"));
+const RetrievalPage = lazy(() => import("./pages/RetrievalPage"));
+const EvaluationPage = lazy(() => import("./pages/EvaluationPage"));
+const ArchitecturePage = lazy(() => import("./pages/ArchitecturePage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+function Skeleton() {
   return (
-    <div className="app-shell">
-      <Sidebar page={page} onNavigate={(next) => { setPage(next); setMobileNav(false); }} onNewChat={startNewChat} documentCount={documents.length} />
-      <div className={`main-area ${mobileNav ? "nav-open" : ""}`}>
-        <Topbar title={pageMeta[page][0]} subtitle={pageMeta[page][1]} model={status.llm_model} onMenu={() => setMobileNav((value) => !value)} />
-        <div className="toast-area">
-          {notice && <div className="toast success"><Sparkles size={15} /> {notice}</div>}
-          {error && <div className="toast error">{error}</div>}
-        </div>
-        {page === "chat" && <ChatPage {...{ messages, question, setQuestion, loading, setFilter, sendQuestion, stopGeneration, sources }} filter={status.document_mutations_enabled ? filter : "all"} onNavigateDocuments={() => setPage("documents")} indexedChunks={status.indexed_chunks} documents={documents} readOnly={!status.document_mutations_enabled} />}
-        {page === "documents" && <DocumentsPage {...{ documents, uploadType, setUploadType, onUpload: handleUpload, uploading, onDelete: handleDelete, onReindex: handleReindex, working: workingDoc, readOnly: !status.document_mutations_enabled }} />}
-        {page === "evaluation" && <EvaluationPage evaluation={evaluation} evaluationLoading={evaluationLoading} onRun={handleEvaluation} />}
-      </div>
+    <div
+      className="page-shell skeleton-page"
+      role="status"
+      aria-label="Loading page"
+    >
+      <div className="skeleton" />
+      <div className="skeleton" />
+      <div className="skeleton" />
     </div>
+  );
+}
+function Workspace({ theme, toggleTheme }) {
+  const chat = useChat();
+  const connection = useConnection();
+  const location = useLocation();
+  const [mobile, setMobile] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [renaming, setRenaming] = useState(null);
+  const [title, setTitle] = useState("");
+  const [evidenceOpen, setEvidenceOpen] = useState(true);
+  const [mobileEvidence, setMobileEvidence] = useState(false);
+  const route = location.pathname.split("/").pop();
+  const label = navigation.find((n) => n[0] === route)?.[1] || "Workspace";
+  useEffect(() => {
+    setMobile(false);
+    document.title = label + " · CodeLens AI";
+  }, [label]);
+  useEffect(() => {
+    if (!mobile) return;
+    const previous = document.activeElement;
+    const aside = document.querySelector(".sidebar");
+    const items = () =>
+      [...aside.querySelectorAll("button,a")].filter(
+        (el) => el.getClientRects().length,
+      );
+    items()[0]?.focus();
+    const handler = (e) => {
+      if (e.key === "Escape") setMobile(false);
+      if (e.key === "Tab") {
+        const list = items(),
+          first = list[0],
+          last = list.at(-1);
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => {
+      document.removeEventListener("keydown", handler);
+      previous?.focus();
+    };
+  }, [mobile]);
+  const context = {
+    chat,
+    connection,
+    evidenceOpen,
+    setEvidenceOpen,
+    mobileEvidence,
+    setMobileEvidence,
+    theme,
+    toggleTheme,
+  };
+  return (
+    <div
+      className={
+        "app-shell " +
+        (collapsed ? "sidebar-collapsed " : "") +
+        (mobile ? "nav-open" : "")
+      }
+    >
+      <a href="#main-content" className="skip-link">
+        Skip to content
+      </a>
+      {mobile && (
+        <button
+          className="drawer-backdrop"
+          aria-label="Close navigation"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <Sidebar
+        {...{ chat, connection, collapsed }}
+        onCollapse={() => {
+          if (window.innerWidth <= 1024) setMobile(false);
+          else setCollapsed((v) => !v);
+        }}
+        onClose={() => setMobile(false)}
+        onRename={(c) => {
+          setRenaming(c);
+          setTitle(c.title);
+        }}
+      />
+      <div className="main-area" inert={mobile ? "" : undefined}>
+        <Topbar
+          title={label}
+          health={connection.health}
+          theme={theme}
+          toggleTheme={toggleTheme}
+          onMenu={() => {
+            if (window.innerWidth <= 1024) setMobile((v) => !v);
+            else setCollapsed((v) => !v);
+          }}
+          onEvidence={
+            route === "chat"
+              ? () => {
+                  if (window.innerWidth <= 1200) setMobileEvidence((v) => !v);
+                  else setEvidenceOpen((v) => !v);
+                }
+              : undefined
+          }
+        />
+        {connection.state !== "connected" && (
+          <div className="connection-banner" role="status">
+            <span>
+              {connection.state === "waking"
+                ? "The service is waking up. You can explore while it starts."
+                : connection.state === "connecting"
+                  ? "Connecting to the knowledge service…"
+                  : connection.error || "Backend temporarily unavailable."}
+            </span>
+            {["unavailable", "limited"].includes(connection.state) && (
+              <button onClick={connection.refresh}>Retry</button>
+            )}
+          </div>
+        )}
+        {chat.storageError && (
+          <div className="connection-banner" role="alert">
+            Browser storage is full or unavailable. This session may not
+            persist.
+          </div>
+        )}
+        <main id="main-content">
+          <Suspense fallback={<Skeleton />}>
+            <Outlet context={context} />
+          </Suspense>
+        </main>
+      </div>
+      {renaming && (
+        <Dialog title="Rename conversation" onClose={() => setRenaming(null)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              chat.rename(renaming.id, title);
+              setRenaming(null);
+            }}
+          >
+            <label>
+              Conversation name
+              <input
+                autoFocus
+                maxLength={80}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <PrimaryButton type="submit">Save name</PrimaryButton>
+          </form>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+export default function App() {
+  const [theme, setTheme] = useLocalStorage("codelens-theme", "dark");
+  const safeTheme = theme === "light" ? "light" : "dark";
+  useEffect(() => {
+    document.documentElement.dataset.theme = safeTheme;
+  }, [safeTheme]);
+  const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));
+  return (
+    <BrowserRouter>
+      <Suspense fallback={<Skeleton />}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <LandingPage theme={safeTheme} toggleTheme={toggleTheme} />
+            }
+          />
+          <Route
+            path="/app"
+            element={<Workspace theme={safeTheme} toggleTheme={toggleTheme} />}
+          >
+            <Route index element={<Navigate to="chat" replace />} />
+            <Route path="chat" element={<ChatPage />} />
+            <Route path="documents" element={<DocumentsPage />} />
+            <Route path="retrieval" element={<RetrievalPage />} />
+            <Route path="evaluation" element={<EvaluationPage />} />
+            <Route path="architecture" element={<ArchitecturePage />} />
+            <Route path="settings" element={<SettingsPage />} />
+          </Route>
+          <Route
+            path="*"
+            element={
+              <div className="empty-state">
+                <h1>Page not found</h1>
+                <Link to="/">Return to CodeLens AI</Link>
+              </div>
+            }
+          />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
   );
 }

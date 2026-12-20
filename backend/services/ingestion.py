@@ -1,5 +1,8 @@
 import hashlib
+import logging
+from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
 
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
@@ -14,6 +17,9 @@ from backend.config import (
 )
 from backend.services.embeddings import embed_texts
 from backend.services.vector_store import get_collection
+from backend.utils.filenames import validate_source
+
+logger = logging.getLogger(__name__)
 
 
 def extract_text(path: Path) -> str:
@@ -27,6 +33,8 @@ def extract_text(path: Path) -> str:
 
 
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE_WORDS, overlap: int = CHUNK_OVERLAP_WORDS) -> list[str]:
+    if chunk_size < 1 or overlap < 0 or overlap >= chunk_size:
+        raise ValueError("Chunk overlap must be nonnegative and smaller than chunk size.")
     words = text.split()
     if not words:
         return []
@@ -53,12 +61,14 @@ def count_chunks_for_source(source: str) -> int:
     return len(result.get("ids", []))
 
 
-def index_document(path: Path, doc_type: str) -> dict:
+def index_document(path: Path, doc_type: str, *, force: bool = False) -> dict:
     text = extract_text(path)
-    return index_document_text(path.name, text, doc_type, path.stat().st_size)
+    return index_document_text(path.name, text, doc_type, path.stat().st_size, force=force)
 
 
-def index_document_text(source: str, text: str, doc_type: str, size_bytes: int = 0) -> dict:
+def index_document_text(
+    source: str, text: str, doc_type: str, size_bytes: int = 0, *, force: bool = False,
+) -> dict:
     if not text.strip():
         raise ValueError("No readable text was found in the document.")
 
@@ -69,16 +79,24 @@ def index_document_text(source: str, text: str, doc_type: str, size_bytes: int =
     existing = collection.get(where={"source": source}, include=["metadatas"])
     old_ids = existing.get("ids", [])
     existing_metadata = existing.get("metadatas", []) or []
-    if any(meta and meta.get("document_hash") == document_hash for meta in existing_metadata):
+    if not force and old_ids and existing_metadata and all(
+        meta and meta.get("document_hash") == document_hash
+        and meta.get("doc_type", doc_type) == doc_type
+        for meta in existing_metadata
+    ):
         return {
             "source": source,
             "new_chunks": 0,
-            "total_chunks": count_chunks_for_source(source),
+            "total_chunks": collection.count(),
             "duplicate": True,
         }
     chunks = chunk_text(text)
     embeddings = embed_texts(chunks)
-    ids = [f"{prefix}{document_hash}::{i}" for i in range(len(chunks))]
+    # Chroma has no document replacement transaction. A fresh generation lets
+    # us insert all new chunks before removing any of the previous generation,
+    # even for a forced rebuild of identical text or a metadata-only change.
+    generation = document_hash if VECTOR_STORE == "pgvector" else f"{document_hash}::{uuid4().hex}"
+    ids = [f"{prefix}{generation}::{i}" for i in range(len(chunks))]
     metadatas = [
         {
             "source": source,
@@ -87,6 +105,7 @@ def index_document_text(source: str, text: str, doc_type: str, size_bytes: int =
             "owner_id": OWNER_ID,
             "document_hash": document_hash,
             "size_bytes": size_bytes,
+            "indexed_at": datetime.now(timezone.utc).isoformat(),
         }
         for i in range(len(chunks))
     ]
@@ -99,9 +118,16 @@ def index_document_text(source: str, text: str, doc_type: str, size_bytes: int =
                 extracted_text=text, size_bytes=size_bytes,
             )
         else:
-            if old_ids:
-                collection.delete(ids=old_ids)
-            collection.add(ids=ids, documents=chunks, metadatas=metadatas, embeddings=embeddings)
+            try:
+                collection.add(ids=ids, documents=chunks, metadatas=metadatas, embeddings=embeddings)
+                if old_ids:
+                    collection.delete(ids=old_ids)
+            except Exception:
+                try:
+                    collection.delete(ids=ids)
+                except Exception:
+                    logger.exception("Could not clean up an incomplete Chroma document replacement")
+                raise
 
     return {
         "source": source,
@@ -111,6 +137,7 @@ def index_document_text(source: str, text: str, doc_type: str, size_bytes: int =
 
 
 def delete_document(source: str) -> bool:
+    validate_source(source)
     collection = get_collection()
     existing = collection.get(where={"source": source}, include=["metadatas"])
     ids = existing.get("ids", [])
@@ -119,8 +146,11 @@ def delete_document(source: str) -> bool:
             collection.delete(ids=ids, where={"source": source})
         else:
             collection.delete(ids=ids)
-    path = DATA_DIR / Path(source).name
-    path.unlink(missing_ok=True)
+    if VECTOR_STORE != "pgvector":
+        path = DATA_DIR / source
+        had_file = path.is_file()
+        path.unlink(missing_ok=True)
+        return bool(ids) or had_file
     return bool(ids)
 
 

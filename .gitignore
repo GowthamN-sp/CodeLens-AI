@@ -30,3 +30,7 @@ uploads/
 data/uploads/
 /data/GowthamN.pdf
 .model_cache/
+.pytest_tmp/
+.verification/
+frontend/test-results/
+frontend/playwright-report/

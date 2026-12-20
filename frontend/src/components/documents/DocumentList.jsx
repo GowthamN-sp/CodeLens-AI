@@ -1,33 +1,95 @@
-import { Database, FileText, MoreHorizontal, RefreshCw, Trash2 } from "lucide-react";
-
-function formatSize(bytes) {
-  if (!bytes) return "Local file";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+import { FileText, RefreshCw, Trash2, Eye } from "lucide-react";
+import { IconButton } from "../ui/Button";
+function size(bytes) {
+  return bytes
+    ? bytes < 1024
+      ? bytes + " B"
+      : (bytes / 1024).toFixed(1) + " KB"
+    : "Unavailable";
 }
-
-export default function DocumentList({ documents, onDelete, onReindex, working }) {
-  if (!documents.length) {
-    return <div className="empty-state"><Database size={28} /><strong>No documents yet</strong><span>Upload your first PDF or TXT file to create a searchable knowledge base.</span></div>;
-  }
-
+export default function DocumentList({
+  documents,
+  onPreview,
+  onDelete,
+  onReindex,
+  working,
+}) {
+  if (!documents.length)
+    return (
+      <div className="empty-state">
+        <FileText size={27} />
+        <h2>No matching documents</h2>
+        <p>Try a different search or add a document in local mode.</p>
+      </div>
+    );
   return (
-    <div className="document-table-wrap">
+    <div className="table-wrap">
       <table className="document-table">
-        <thead><tr><th>Document</th><th>Type</th><th>Chunks</th><th>Size</th><th /></tr></thead>
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>Category</th>
+            <th>Chunks</th>
+            <th>Size</th>
+            <th>Indexed</th>
+            <th>
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
         <tbody>
-          {documents.map((doc) => (
-            <tr key={doc.source}>
-              <td><div className="document-name"><span className="file-icon"><FileText size={16} /></span><div><strong>{doc.source}</strong><span>Indexed in the knowledge base</span></div></div></td>
-              <td><span className={`type-pill ${doc.doc_type}`}>{doc.doc_type}</span></td>
-              <td>{doc.chunks}</td>
-              <td>{formatSize(doc.size_bytes)}</td>
-              <td>{onDelete && onReindex && <div className="table-actions">
-                <button disabled={working === doc.source} onClick={() => onReindex(doc.source)} title="Re-index"><RefreshCw size={15} className={working === doc.source ? "spin" : ""} /></button>
-                <button disabled={working === doc.source} onClick={() => onDelete(doc.source)} title="Delete"><Trash2 size={15} /></button>
-                <button className="more-button" title="More"><MoreHorizontal size={16} /></button>
-              </div>}</td>
+          {documents.map((d) => (
+            <tr key={d.source}>
+              <td>
+                <button
+                  className="document-name"
+                  onClick={() => onPreview(d.source)}
+                >
+                  <FileText size={19} />
+                  <span>
+                    <strong>{d.source}</strong>
+                    <small>{d.chunks ? "Indexed" : "Awaiting indexing"}</small>
+                  </span>
+                </button>
+              </td>
+              <td>
+                <span className="type-pill">{d.doc_type}</span>
+              </td>
+              <td className="mono">{d.chunks}</td>
+              <td className="mono">{size(d.size_bytes)}</td>
+              <td>
+                {d.indexed_at
+                  ? new Date(d.indexed_at).toLocaleDateString()
+                  : "Unavailable"}
+              </td>
+              <td>
+                <div className="table-actions">
+                  <IconButton
+                    label={"Preview " + d.source}
+                    onClick={() => onPreview(d.source)}
+                  >
+                    <Eye size={15} />
+                  </IconButton>
+                  {onReindex && (
+                    <IconButton
+                      label={"Re-index " + d.source}
+                      disabled={working === d.source}
+                      onClick={() => onReindex(d.source)}
+                    >
+                      <RefreshCw size={15} />
+                    </IconButton>
+                  )}
+                  {onDelete && (
+                    <IconButton
+                      label={"Delete " + d.source}
+                      disabled={working === d.source}
+                      onClick={() => onDelete(d.source)}
+                    >
+                      <Trash2 size={15} />
+                    </IconButton>
+                  )}
+                </div>
+              </td>
             </tr>
           ))}
         </tbody>

@@ -1,5 +1,6 @@
 import json
 import re
+from functools import lru_cache
 from contextlib import contextmanager
 
 from backend.config import (
@@ -352,6 +353,7 @@ class PgVectorStore:
 _pg_store = None
 
 
+@lru_cache(maxsize=1)
 def get_collection():
     if VECTOR_STORE == "pgvector":
         global _pg_store

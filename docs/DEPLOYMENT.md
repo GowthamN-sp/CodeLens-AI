@@ -69,7 +69,7 @@ The database stores the embedding provider, model, and dimension. A mismatch fai
 
 ## 5. Sample Documents and Free-Tier Seeding
 
-The three fictional documents in `data/demo_samples/` cover the Northstar Analytics system architecture, REST API reference, and incident analysis. They are seeded into the `public-demo` owner.
+The fictional engineering documents in `data/demo_samples/` cover Northstar Analytics architecture, APIs, incidents, database design, deployment, onboarding, release notes and security policy. They are seeded into the `public-demo` owner.
 
 Explicit command:
 

@@ -1,0 +1,11 @@
+FICTIONAL SAMPLE DOCUMENT
+Title: Northstar Analytics - Release Notes
+Release: 1.1
+
+Northstar Analytics is fictional. These notes describe planned engineering behavior in this sample platform, not CodeLens AI benchmark results.
+
+Version 1.1 adds smaller bounded Warehouse Writer batches and explicit consumer lag monitoring following the dashboard freshness incident in sample-incident-analysis.txt. Retries retain exponential backoff; records that fail five attempts go to the dead-letter topic. Event identifiers remain the idempotency key.
+
+The REST API remains compatible: POST /events returns HTTP 202 after durable Kafka acceptance, GET /events/{event_id} exposes queued, processing, delivered, retrying or dead_letter status, and GET /usage requires usage:read. Workspace scoping and the 120 requests-per-minute quota are unchanged.
+
+Operators follow sample-deployment-procedures.txt for staged rollout and rollback. Database changes are additive. Known limitations: hourly dashboard aggregates can lag ingestion, and the platform does not promise exactly-once delivery. No measured performance improvements are claimed in these fictional notes.
